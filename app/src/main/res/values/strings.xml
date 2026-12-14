@@ -1,0 +1,84 @@
+<resources>
+    <string name="app_name">CityLens</string>
+    <string name="app_tagline">Discover the City. Understand the Culture. Travel Smarter.</string>
+
+    <!-- Navigation Tabs -->
+    <string name="nav_weather">Weather</string>
+    <string name="nav_explore">Explore</string>
+    <string name="nav_landmarks">Landmarks</string>
+    <string name="nav_language">Language</string>
+
+    <!-- Search & Location -->
+    <string name="search_city_hint">Search any city worldwide…</string>
+    <string name="return_to_my_location">Return to My Location</string>
+    <string name="current_location_badge">Current Location</string>
+    <string name="recent_cities">Recent Cities</string>
+    <string name="location_permission_title">Enable Location for Local Weather</string>
+    <string name="location_permission_rationale">CityLens detects your current city for instant forecasts and nearby landmarks. You can also search any city manually.</string>
+    <string name="grant_location_permission">Allow Location</string>
+    <string name="settings_title">Traveler Preferences</string>
+    <string name="temperature_unit_label">Temperature Unit</string>
+    <string name="theme_mode_label">Appearance</string>
+    <string name="dynamic_color_label">Material You Dynamic Colors</string>
+    <string name="provider_status_label">Service Providers</string>
+
+    <!-- Weather Screen -->
+    <string name="weather_feels_like">Feels like %1$s</string>
+    <string name="weather_hourly_title">Next 24 Hours</string>
+    <string name="weather_weekly_title">7-Day Forecast</string>
+    <string name="weather_details_title">Atmospheric Details</string>
+    <string name="metric_humidity">Humidity</string>
+    <string name="metric_wind">Wind</string>
+    <string name="metric_visibility">Visibility</string>
+    <string name="metric_pressure">Pressure</string>
+    <string name="metric_uv_index">UV Index</string>
+    <string name="metric_air_quality">Air Quality</string>
+    <string name="metric_sunrise">Sunrise</string>
+    <string name="metric_sunset">Sunset</string>
+    <string name="weather_alerts_title">Weather Advisory</string>
+    <string name="offline_cached_badge">Offline Snapshot</string>
+
+    <!-- Explore Screen -->
+    <string name="explore_name_meaning">City Name Meaning</string>
+    <string name="explore_original_language">Language</string>
+    <string name="explore_overview">City Overview</string>
+    <string name="explore_history">History &amp; Heritage</string>
+    <string name="explore_known_for">What It Is Known For</string>
+    <string name="explore_travel_insights">Travel Insights</string>
+    <string name="explore_gallery_title">City Visual Atlas</string>
+    <string name="explore_view_carousel">Carousel</string>
+    <string name="explore_view_grid">Grid</string>
+    <string name="explore_regenerate">Refresh Insights</string>
+
+    <!-- Landmarks & Map Screen -->
+    <string name="landmarks_view_list">List</string>
+    <string name="landmarks_view_map">Map</string>
+    <string name="landmarks_navigate">Navigate</string>
+    <string name="landmarks_route_preview">Route Preview</string>
+    <string name="landmarks_open_external_maps">Start Turn-by-Turn</string>
+    <string name="landmarks_save">Save Offline</string>
+    <string name="landmarks_saved">Saved</string>
+    <string name="landmarks_visiting_tips">Visiting Tips</string>
+    <string name="landmarks_significance">Historical Significance</string>
+    <string name="landmarks_nearby_attractions">Attractions</string>
+    <string name="landmarks_nearby_hotels">Hotels</string>
+    <string name="landmarks_nearby_restaurants">Restaurants</string>
+
+    <!-- Language Screen -->
+    <string name="language_phrasebook_tab">Phrasebook</string>
+    <string name="language_translator_tab">Live Translator</string>
+    <string name="language_detected_prefix">Local Language:</string>
+    <string name="language_copy">Copy</string>
+    <string name="language_speak">Speak</string>
+    <string name="language_copied_toast">Copied to clipboard</string>
+    <string name="language_translate_hint">Type or speak to translate…</string>
+    <string name="language_translate_action">Translate</string>
+    <string name="language_mic_action">Speak to Translate</string>
+    <string name="language_swap_action">Swap Languages</string>
+    <string name="mic_permission_rationale">Microphone access lets you speak phrases aloud for instant translation.</string>
+
+    <!-- Common States -->
+    <string name="action_retry">Retry</string>
+    <string name="action_close">Close</string>
+    <string name="empty_state_hint">Search for a city above or tap Return to My Location to begin exploring.</string>
+</resources>

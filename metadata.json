@@ -1,0 +1,6 @@
+{
+  "name": "CityLens",
+  "description": "Discover the City. Understand the Culture. Travel Smarter. Weather forecasting, AI cultural guide, landmarks, TomTom navigation, and local language assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
