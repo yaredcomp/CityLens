@@ -97,6 +97,17 @@ object NetworkModule {
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
+            .addInterceptor { chain ->
+                val original = chain.request()
+                val request = if (original.header("User-Agent") == null) {
+                    original.newBuilder()
+                        .header("User-Agent", "CityLensAndroid/1.0 (https://citylens.app)")
+                        .build()
+                } else {
+                    original
+                }
+                chain.proceed(request)
+            }
             .addInterceptor(logging)
             .build()
     }

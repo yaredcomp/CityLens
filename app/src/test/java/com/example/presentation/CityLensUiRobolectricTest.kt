@@ -30,6 +30,7 @@ import com.example.domain.model.WeatherForecast
 import com.example.presentation.explore.ExploreScreen
 import com.example.presentation.explore.ExploreUiState
 import com.example.presentation.explore.GalleryViewMode
+import com.example.presentation.landmarks.LandmarksDisplayMode
 import com.example.presentation.landmarks.LandmarksScreen
 import com.example.presentation.landmarks.LandmarksUiState
 import com.example.presentation.language.LanguageScreen
@@ -88,7 +89,8 @@ class CityLensUiRobolectricTest {
                 WeatherScreen(
                     uiState = WeatherUiState(
                         activeCity = addisCity,
-                        weatherResource = UiResource.Success(weather)
+                        weatherResource = UiResource.Success(weather),
+                        heroPhotoUrl = "https://example.com/addis.jpg"
                     ),
                     onRequestLocationPermission = {},
                     onDismissLocationRationale = {},
@@ -99,6 +101,8 @@ class CityLensUiRobolectricTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("weather_hero_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("weather_hero_image").assertIsDisplayed()
+        composeRule.onNodeWithText("OFFLINE SNAPSHOT").assertDoesNotExist()
         composeRule.onNodeWithText("24°C").assertIsDisplayed()
         composeRule.onNodeWithTag("weather_hourly_list").assertIsDisplayed()
     }
@@ -212,6 +216,31 @@ class CityLensUiRobolectricTest {
         composeRule.onNodeWithTag("route_preview_card").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("detail_calculate_route_button").performScrollTo().performClick()
         assertEquals("lm1", navigatedLandmark?.id)
+    }
+
+    @Test
+    fun landmarksScreen_mapModeDisplaysInteractiveMap() {
+        composeRule.setContent {
+            CityLensTheme(dynamicColor = false) {
+                LandmarksScreen(
+                    uiState = LandmarksUiState(
+                        activeCity = addisCity,
+                        displayMode = LandmarksDisplayMode.MAP,
+                        landmarksResource = UiResource.Success(emptyList())
+                    ),
+                    onSelectCategory = {},
+                    onDisplayModeChange = {},
+                    onSelectLandmark = {},
+                    onToggleSaveLandmark = {},
+                    onSelectNearbyType = {},
+                    onCalculateRoute = {},
+                    onRefreshLandmarks = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("interactive_city_map").assertIsDisplayed()
     }
 
     @Test

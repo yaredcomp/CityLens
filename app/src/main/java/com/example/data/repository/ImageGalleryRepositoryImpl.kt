@@ -64,9 +64,12 @@ class ImageGalleryRepositoryImpl @Inject constructor(
     }
 
     private suspend fun fetchCityPhotos(city: CitySummary): List<CityPhoto> = coroutineScope {
+        val cityWithCountry = listOf(city.name, city.country)
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
         val queries = listOf(
+            cityWithCountry to "City View",
             "${city.name} skyline" to "Skyline",
-            "${city.name} historic" to "Historic",
             "${city.name} landmarks" to "Attractions"
         )
 
@@ -76,6 +79,13 @@ class ImageGalleryRepositoryImpl @Inject constructor(
                     val response = wikimediaApi.searchImages(query = query, limit = 5)
                     response.query?.pages?.values
                         ?.mapNotNull { it.toDomainPhoto(city.id, category) }
+                        ?.filterNot { photo ->
+                            val lowerTitle = photo.title.lowercase()
+                            "flag of" in lowerTitle ||
+                                "coat of arms" in lowerTitle ||
+                                "locator map" in lowerTitle ||
+                                "location map" in lowerTitle
+                        }
                         .orEmpty()
                 }.getOrElse { emptyList() }
             }
@@ -86,7 +96,7 @@ class ImageGalleryRepositoryImpl @Inject constructor(
             if (unsplashKey.isNotBlank() && !unsplashKey.startsWith("YOUR_")) {
                 runCatching {
                     unsplashApi.searchPhotos(
-                        query = "${city.name} architecture skyline",
+                        query = cityWithCountry,
                         perPage = 6,
                         authHeader = "Client-ID $unsplashKey"
                     ).results.map { it.toDomainPhoto(city.id, "Editorial") }
@@ -101,7 +111,7 @@ class ImageGalleryRepositoryImpl @Inject constructor(
             if (pexelsKey.isNotBlank() && !pexelsKey.startsWith("YOUR_")) {
                 runCatching {
                     pexelsApi.searchPhotos(
-                        query = "${city.name} cityscape",
+                        query = cityWithCountry,
                         perPage = 6,
                         apiKey = pexelsKey
                     ).photos.map { it.toDomainPhoto(city.id, "Cityscape") }

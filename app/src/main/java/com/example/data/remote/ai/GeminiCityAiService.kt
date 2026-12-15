@@ -1,5 +1,6 @@
 package com.example.data.remote.ai
 
+import android.content.Context
 import com.example.domain.model.CityGuide
 import com.example.domain.model.CityHistory
 import com.example.domain.model.CityNameMeaning
@@ -12,6 +13,7 @@ import com.example.domain.model.PhraseItem
 import com.example.domain.model.TravelInsights
 import com.example.domain.model.UiResource
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.QuotaExceededException
@@ -29,6 +31,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withTimeout
+import dagger.hilt.android.qualifiers.ApplicationContext
 import org.json.JSONObject
 import timber.log.Timber
 import javax.inject.Inject
@@ -58,7 +61,9 @@ private val TRANSIENT_PHRASES = listOf(
  * landmark curation, 25+ local phrase generation, and translation fallback.
  */
 @Singleton
-class GeminiCityAiService @Inject constructor() {
+class GeminiCityAiService @Inject constructor(
+    @ApplicationContext private val appContext: Context
+) {
 
     private val cityGuideSchema by lazy {
         Schema.obj(
@@ -208,24 +213,39 @@ class GeminiCityAiService @Inject constructor() {
         )
     }
 
+    private fun ensureFirebaseInitialized() {
+        if (FirebaseApp.getApps(appContext).isEmpty()) {
+            FirebaseApp.initializeApp(appContext)
+        }
+        if (FirebaseApp.getApps(appContext).isEmpty()) {
+            throw IllegalStateException(
+                "Firebase is not configured for ${appContext.packageName}. " +
+                    "Add app/google-services.json in Android Studio and sync Gradle."
+            )
+        }
+    }
+
     private fun createModel(
         modelName: String,
         level: ThinkingLevel,
         schema: Schema,
         maxTokens: Int,
         sysInstruction: com.google.firebase.ai.type.Content? = null
-    ): GenerativeModel = Firebase.ai.generativeModel(
-        modelName = modelName,
-        generationConfig = generationConfig {
-            responseMimeType = "application/json"
-            responseSchema = schema
-            maxOutputTokens = maxTokens
-            thinkingConfig = thinkingConfig {
-                thinkingLevel = level
-            }
-        },
-        systemInstruction = sysInstruction
-    )
+    ): GenerativeModel {
+        ensureFirebaseInitialized()
+        return Firebase.ai.generativeModel(
+            modelName = modelName,
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = schema
+                maxOutputTokens = maxTokens
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = level
+                }
+            },
+            systemInstruction = sysInstruction
+        )
+    }
 
     private fun isTransientFailure(e: Exception): Boolean {
         if (e is RequestTimeoutException || e is QuotaExceededException) return true

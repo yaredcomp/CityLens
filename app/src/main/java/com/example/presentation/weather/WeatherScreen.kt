@@ -49,11 +49,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.domain.model.DailyForecast
 import com.example.domain.model.HourlyForecast
@@ -154,7 +157,8 @@ fun WeatherScreen(
                             WeatherHeroCard(
                                 weather = weather,
                                 unit = unit,
-                                isCurrentLocation = uiState.activeCity?.isCurrentLocation == true
+                                isCurrentLocation = uiState.activeCity?.isCurrentLocation == true,
+                                heroPhotoUrl = uiState.heroPhotoUrl
                             )
                         }
 
@@ -305,9 +309,12 @@ private fun LocationRationaleBanner(
 private fun WeatherHeroCard(
     weather: WeatherForecast,
     unit: TemperatureUnit,
-    isCurrentLocation: Boolean
+    isCurrentLocation: Boolean,
+    heroPhotoUrl: String?
 ) {
     val tokens = LocalEditorialTokens.current
+    val context = LocalContext.current
+    val fallbackPainter = painterResource(id = R.drawable.img_atlas_hero_1797282727907)
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -319,12 +326,31 @@ private fun WeatherHeroCard(
                 .fillMaxWidth()
                 .height(250.dp)
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.img_atlas_hero_1797282727907),
-                contentDescription = "${weather.cityName} atmospheric banner",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
+            if (!heroPhotoUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(heroPhotoUrl)
+                        .crossfade(true)
+                        .build(),
+                    placeholder = fallbackPainter,
+                    error = fallbackPainter,
+                    fallback = fallbackPainter,
+                    contentDescription = "${weather.cityName} city skyline banner",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("weather_hero_image")
+                )
+            } else {
+                Image(
+                    painter = fallbackPainter,
+                    contentDescription = "${weather.cityName} atmospheric banner",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("weather_hero_image")
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()

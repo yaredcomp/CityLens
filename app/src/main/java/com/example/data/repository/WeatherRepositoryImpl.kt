@@ -19,7 +19,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import timber.log.Timber
@@ -42,6 +44,8 @@ class WeatherRepositoryImpl @Inject constructor(
     private val weatherDao: WeatherDao,
     private val json: Json
 ) : WeatherRepository {
+
+    private val offlineFallbackCityIds = MutableStateFlow<Set<String>>(emptySet())
 
     private val openWeatherKey: String
         get() = BuildConfig.OPENWEATHER_API_KEY.trim()
@@ -92,10 +96,14 @@ class WeatherRepositoryImpl @Inject constructor(
         }
 
     override fun observeWeather(cityId: String): Flow<WeatherForecast?> =
-        weatherDao.observeWeather(cityId).map { entity ->
+        combine(
+            weatherDao.observeWeather(cityId),
+            offlineFallbackCityIds
+        ) { entity, offlineIds ->
             entity?.let {
                 runCatching {
-                    json.decodeFromString<WeatherForecast>(it.payloadJson).copy(isFromCache = true)
+                    json.decodeFromString<WeatherForecast>(it.payloadJson)
+                        .copy(isFromCache = cityId in offlineIds)
                 }.getOrNull()
             }
         }
@@ -112,11 +120,13 @@ class WeatherRepositoryImpl @Inject constructor(
         val cacheFresh = cached != null &&
             (System.currentTimeMillis() - cached.fetchedAtEpochMs) < WEATHER_CACHE_TTL_MS
         if (!forceRemote && cacheFresh && cachedDomain != null) {
-            return Result.success(cachedDomain.copy(isFromCache = true))
+            offlineFallbackCityIds.update { it - city.id }
+            return Result.success(cachedDomain.copy(isFromCache = false))
         }
 
         return try {
-            val fresh = fetchRemoteWeather(city)
+            val fresh = fetchRemoteWeather(city).copy(isFromCache = false)
+            offlineFallbackCityIds.update { it - city.id }
             weatherDao.upsertWeather(
                 WeatherCacheEntity(
                     cityId = city.id,
@@ -130,6 +140,7 @@ class WeatherRepositoryImpl @Inject constructor(
         } catch (e: Exception) {
             Timber.e(e, "Remote weather fetch failed for %s", city.name)
             if (cachedDomain != null) {
+                offlineFallbackCityIds.update { it + city.id }
                 Result.success(cachedDomain.copy(isFromCache = true))
             } else {
                 Result.failure(e)

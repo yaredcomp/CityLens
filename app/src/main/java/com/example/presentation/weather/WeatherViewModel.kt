@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.service.CityLanguageCatalog
 import com.example.data.service.LocationService
+import com.example.domain.model.CityPhoto
 import com.example.domain.model.CitySummary
 import com.example.domain.model.TemperatureUnit
 import com.example.domain.model.ThemeMode
@@ -12,6 +13,7 @@ import com.example.domain.model.UserPreferences
 import com.example.domain.model.WeatherForecast
 import com.example.domain.repository.CitySessionRepository
 import com.example.domain.usecase.DetectLocationCityUseCase
+import com.example.domain.usecase.GetCityPhotosUseCase
 import com.example.domain.usecase.GetWeatherUseCase
 import com.example.domain.usecase.SearchCitiesUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -24,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -37,6 +40,7 @@ import javax.inject.Inject
 data class WeatherUiState(
     val activeCity: CitySummary? = null,
     val weatherResource: UiResource<WeatherForecast> = UiResource.Loading,
+    val heroPhotoUrl: String? = null,
     val recentCities: List<CitySummary> = emptyList(),
     val searchQuery: String = "",
     val searchResults: List<CitySummary> = emptyList(),
@@ -60,6 +64,7 @@ class WeatherViewModel @Inject constructor(
     private val detectLocationCityUseCase: DetectLocationCityUseCase,
     private val searchCitiesUseCase: SearchCitiesUseCase,
     private val getWeatherUseCase: GetWeatherUseCase,
+    private val getCityPhotosUseCase: GetCityPhotosUseCase,
     private val locationService: LocationService
 ) : ViewModel() {
 
@@ -77,14 +82,25 @@ class WeatherViewModel @Inject constructor(
         if (city == null) flowOf(null) else getWeatherUseCase.observe(city.id)
     }
 
+    private val activeCityPhotosFlow = sessionRepository.activeCity.flatMapLatest { city ->
+        if (city == null) flowOf(emptyList()) else getCityPhotosUseCase.observe(city.id)
+    }
+
+    private val weatherAndPhotoFlow = combine(
+        cachedWeatherFlow,
+        activeCityPhotosFlow
+    ) { cachedWeather, photos ->
+        cachedWeather to selectHeroPhotoUrl(photos)
+    }
+
     private val coreSessionFlow = combine(
         sessionRepository.activeCity,
         sessionRepository.recentCities,
         sessionRepository.userPreferences,
-        cachedWeatherFlow,
+        weatherAndPhotoFlow,
         _weatherError
-    ) { city, recent, prefs, cachedWeather, err ->
-        CoreSessionData(city, recent, prefs, cachedWeather, err)
+    ) { city, recent, prefs, (cachedWeather, heroPhotoUrl), err ->
+        CoreSessionData(city, recent, prefs, cachedWeather, heroPhotoUrl, err)
     }
 
     private val searchControlFlow = combine(
@@ -112,6 +128,7 @@ class WeatherViewModel @Inject constructor(
         WeatherUiState(
             activeCity = session.activeCity,
             weatherResource = weatherResource,
+            heroPhotoUrl = session.heroPhotoUrl,
             recentCities = session.recentCities,
             searchQuery = search.query,
             searchResults = search.results,
@@ -131,7 +148,20 @@ class WeatherViewModel @Inject constructor(
 
     init {
         observeDebouncedSearch()
+        observeActiveCityPhotos()
         bootstrapInitialCity()
+    }
+
+    private fun observeActiveCityPhotos() {
+        viewModelScope.launch {
+            sessionRepository.activeCity
+                .distinctUntilChangedBy { it?.id }
+                .collect { city ->
+                    if (city != null) {
+                        getCityPhotosUseCase.refresh(city, forceRefresh = false)
+                    }
+                }
+        }
     }
 
     private fun observeDebouncedSearch() {
@@ -229,7 +259,13 @@ class WeatherViewModel @Inject constructor(
     fun refreshWeather() {
         val city = uiState.value.activeCity ?: return
         viewModelScope.launch {
-            loadWeatherFor(city, forceRemote = true)
+            launch { loadWeatherFor(city, forceRemote = true) }
+            launch {
+                getCityPhotosUseCase.refresh(
+                    city,
+                    forceRefresh = uiState.value.heroPhotoUrl == null
+                )
+            }
         }
     }
 
@@ -260,11 +296,21 @@ class WeatherViewModel @Inject constructor(
         viewModelScope.launch { sessionRepository.setDynamicColorEnabled(enabled) }
     }
 
+    private fun selectHeroPhotoUrl(photos: List<CityPhoto>): String? {
+        val photo = photos.firstOrNull() ?: return null
+        return if (photo.sourceName == "Wikimedia Commons") {
+            photo.thumbnailUrl.ifBlank { photo.imageUrl }
+        } else {
+            photo.imageUrl.ifBlank { photo.thumbnailUrl }
+        }.takeIf { it.isNotBlank() }
+    }
+
     private data class CoreSessionData(
         val activeCity: CitySummary?,
         val recentCities: List<CitySummary>,
         val preferences: UserPreferences,
         val cachedWeather: WeatherForecast?,
+        val heroPhotoUrl: String?,
         val error: String?
     )
 

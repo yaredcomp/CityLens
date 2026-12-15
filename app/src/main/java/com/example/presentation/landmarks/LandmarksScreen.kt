@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Schedule
@@ -56,6 +58,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -82,6 +85,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.BuildConfig
 import com.example.R
 import com.example.domain.model.CitySummary
@@ -96,10 +100,7 @@ import com.example.presentation.components.ErrorStateCard
 import com.example.presentation.components.ShimmerBox
 import kotlin.math.PI
 import kotlin.math.asinh
-import kotlin.math.cos
 import kotlin.math.floor
-import kotlin.math.ln
-import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.tan
 
@@ -120,76 +121,128 @@ fun LandmarksScreen(
 ) {
     val context = LocalContext.current
 
-    Column(
+    if (uiState.activeCity == null) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(16.dp)
+                .testTag("landmarks_screen_root")
+        ) {
+            EmptyAtlasCard(
+                title = "Landmarks & Navigation",
+                subtitle = stringResource(R.string.empty_state_hint)
+            )
+        }
+        return
+    }
+
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .testTag("landmarks_screen_root")
     ) {
-        if (uiState.activeCity == null) {
-            Box(modifier = Modifier.padding(16.dp)) {
-                EmptyAtlasCard(
-                    title = "Landmarks & Navigation",
-                    subtitle = stringResource(R.string.empty_state_hint)
+        val isWide = maxWidth >= 780.dp
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Top controls: Category filter chips + List/Map switch
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Landmarks & Map",
+                    style = MaterialTheme.typography.headlineMedium,
+                    modifier = Modifier.weight(1f)
                 )
-            }
-            return
-        }
-
-        // Top controls: Category filter chips + List/Map switch
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Landmarks & Map",
-                style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.weight(1f)
-            )
-            SingleChoiceSegmentedButtonRow {
-                SegmentedButton(
-                    selected = uiState.displayMode == LandmarksDisplayMode.LIST,
-                    onClick = { onDisplayModeChange(LandmarksDisplayMode.LIST) },
-                    shape = SegmentedButtonDefaults.itemShape(0, 2),
-                    modifier = Modifier.testTag("landmarks_list_toggle")
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.FormatListBulleted, contentDescription = stringResource(R.string.landmarks_view_list))
+                if (!isWide) {
+                    SingleChoiceSegmentedButtonRow {
+                        SegmentedButton(
+                            selected = uiState.displayMode == LandmarksDisplayMode.LIST,
+                            onClick = { onDisplayModeChange(LandmarksDisplayMode.LIST) },
+                            shape = SegmentedButtonDefaults.itemShape(0, 2),
+                            icon = {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.FormatListBulleted,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            modifier = Modifier.testTag("landmarks_list_toggle")
+                        ) {
+                            Text(
+                                text = stringResource(R.string.landmarks_view_list),
+                                maxLines = 1
+                            )
+                        }
+                        SegmentedButton(
+                            selected = uiState.displayMode == LandmarksDisplayMode.MAP,
+                            onClick = { onDisplayModeChange(LandmarksDisplayMode.MAP) },
+                            shape = SegmentedButtonDefaults.itemShape(1, 2),
+                            icon = {
+                                Icon(
+                                    Icons.Filled.Map,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            modifier = Modifier.testTag("landmarks_map_toggle")
+                        ) {
+                            Text(
+                                text = stringResource(R.string.landmarks_view_map),
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
-                SegmentedButton(
-                    selected = uiState.displayMode == LandmarksDisplayMode.MAP,
-                    onClick = { onDisplayModeChange(LandmarksDisplayMode.MAP) },
-                    shape = SegmentedButtonDefaults.itemShape(1, 2),
-                    modifier = Modifier.testTag("landmarks_map_toggle")
-                ) {
-                    Icon(Icons.Filled.Map, contentDescription = stringResource(R.string.landmarks_view_map))
+            }
+
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.testTag("landmark_category_chips")
+            ) {
+                items(LandmarkCategory.entries) { category ->
+                    FilterChip(
+                        selected = uiState.selectedCategory == category,
+                        onClick = { onSelectCategory(category) },
+                        label = { Text(category.displayName) },
+                        modifier = Modifier.testTag("category_chip_${category.name.lowercase()}")
+                    )
                 }
             }
-        }
 
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.testTag("landmark_category_chips")
-        ) {
-            items(LandmarkCategory.entries) { category ->
-                FilterChip(
-                    selected = uiState.selectedCategory == category,
-                    onClick = { onSelectCategory(category) },
-                    label = { Text(category.displayName) },
-                    modifier = Modifier.testTag("category_chip_${category.name.lowercase()}")
-                )
-            }
-        }
+            Spacer(Modifier.height(8.dp))
 
-        Spacer(Modifier.height(8.dp))
-
-        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            val isWide = maxWidth >= 780.dp
-            if (isWide) {
-                Row(modifier = Modifier.fillMaxSize()) {
-                    Box(modifier = Modifier.weight(1f)) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                if (isWide) {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            LandmarkListPane(
+                                uiState = uiState,
+                                onSelectLandmark = onSelectLandmark,
+                                onToggleSave = onToggleSaveLandmark,
+                                onNavigate = onCalculateRoute,
+                                onRefresh = onRefreshLandmarks
+                            )
+                        }
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            InteractiveCityMapPane(
+                                city = uiState.activeCity,
+                                landmarks = uiState.filteredLandmarks,
+                                nearbyPlaces = uiState.nearbyPlaces,
+                                selectedNearbyType = uiState.selectedNearbyType,
+                                isLoadingNearby = uiState.isLoadingNearby,
+                                routePreview = uiState.routePreview,
+                                onSelectNearbyType = onSelectNearbyType,
+                                onLandmarkPinClick = onSelectLandmark
+                            )
+                        }
+                    }
+                } else {
+                    if (uiState.displayMode == LandmarksDisplayMode.LIST) {
                         LandmarkListPane(
                             uiState = uiState,
                             onSelectLandmark = onSelectLandmark,
@@ -197,8 +250,7 @@ fun LandmarksScreen(
                             onNavigate = onCalculateRoute,
                             onRefresh = onRefreshLandmarks
                         )
-                    }
-                    Box(modifier = Modifier.weight(1f)) {
+                    } else {
                         InteractiveCityMapPane(
                             city = uiState.activeCity,
                             landmarks = uiState.filteredLandmarks,
@@ -210,27 +262,6 @@ fun LandmarksScreen(
                             onLandmarkPinClick = onSelectLandmark
                         )
                     }
-                }
-            } else {
-                if (uiState.displayMode == LandmarksDisplayMode.LIST) {
-                    LandmarkListPane(
-                        uiState = uiState,
-                        onSelectLandmark = onSelectLandmark,
-                        onToggleSave = onToggleSaveLandmark,
-                        onNavigate = onCalculateRoute,
-                        onRefresh = onRefreshLandmarks
-                    )
-                } else {
-                    InteractiveCityMapPane(
-                        city = uiState.activeCity,
-                        landmarks = uiState.filteredLandmarks,
-                        nearbyPlaces = uiState.nearbyPlaces,
-                        selectedNearbyType = uiState.selectedNearbyType,
-                        isLoadingNearby = uiState.isLoadingNearby,
-                        routePreview = uiState.routePreview,
-                        onSelectNearbyType = onSelectNearbyType,
-                        onLandmarkPinClick = onSelectLandmark
-                    )
                 }
             }
         }
@@ -438,10 +469,13 @@ private fun InteractiveCityMapPane(
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
 
-        var zoomLevel by remember { mutableIntStateOf(13) }
-        var panX by remember { mutableFloatStateOf(0f) }
-        var panY by remember { mutableFloatStateOf(0f) }
+        var zoomLevel by remember(city.id) { mutableIntStateOf(13) }
+        var panX by remember(city.id) { mutableFloatStateOf(0f) }
+        var panY by remember(city.id) { mutableFloatStateOf(0f) }
+        var tomTomTilesFailed by remember(city.id) { mutableStateOf(false) }
+        var osmTilesFailed by remember(city.id) { mutableStateOf(false) }
         val measuredSize = remember { mutableStateOf(IntSize.Zero) }
+        val context = LocalContext.current
 
         Box(
             modifier = Modifier
@@ -455,47 +489,86 @@ private fun InteractiveCityMapPane(
                 }
                 .pointerInput(city.id) {
                     detectTransformGestures { _, pan, zoom, _ ->
-                        panX = (panX + pan.x).coerceIn(-400f, 400f)
-                        panY = (panY + pan.y).coerceIn(-400f, 400f)
-                        if (zoom > 1.15f && zoomLevel < 16) zoomLevel += 1
+                        panX = (panX + pan.x).coerceIn(-1800f, 1800f)
+                        panY = (panY + pan.y).coerceIn(-1800f, 1800f)
+                        if (zoom > 1.15f && zoomLevel < 17) zoomLevel += 1
                         if (zoom < 0.85f && zoomLevel > 10) zoomLevel -= 1
                     }
                 }
                 .testTag("interactive_city_map")
         ) {
-            val tileSizePx = 256
-            val centerTileX = lonToTileX(city.longitude, zoomLevel)
-            val centerTileY = latToTileY(city.latitude, zoomLevel)
-            val tomTomKey = BuildConfig.TOMTOM_API_KEY.trim()
+            val gridLineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val step = 48.dp.toPx()
+                var x = (panX % step + step) % step
+                while (x < size.width) {
+                    drawLine(gridLineColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.5f)
+                    x += step
+                }
+                var y = (panY % step + step) % step
+                while (y < size.height) {
+                    drawLine(gridLineColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.5f)
+                    y += step
+                }
+            }
+
+            val tileDp = 256.dp
             val density = LocalDensity.current
+            val tileSizePx = with(density) { tileDp.roundToPx() }.coerceAtLeast(256)
+            val tomTomKey = BuildConfig.TOMTOM_API_KEY.trim()
+            val hasValidTomTomKey = tomTomKey.isNotBlank() &&
+                !tomTomKey.startsWith("YOUR_") &&
+                !tomTomKey.startsWith("MY_")
+            val useTomTom = hasValidTomTomKey && !tomTomTilesFailed
+            val useOsm = !useTomTom && !osmTilesFailed
 
             if (measuredSize.value.width > 0 && measuredSize.value.height > 0) {
-                val centerX = measuredSize.value.width / 2f + panX
-                val centerY = measuredSize.value.height / 2f + panY
+                val mapWidth = measuredSize.value.width.toFloat()
+                val mapHeight = measuredSize.value.height.toFloat()
+                val centerX = mapWidth / 2f + panX
+                val centerY = mapHeight / 2f + panY
+                val worldScale = 1 shl zoomLevel
                 val centerWorldX = lonToWorldX(city.longitude, zoomLevel, tileSizePx)
                 val centerWorldY = latToWorldY(city.latitude, zoomLevel, tileSizePx)
 
-                // Render 3x3 slippy map tiles centered around the city
-                for (dx in -1..1) {
-                    for (dy in -1..1) {
-                        val tx = centerTileX + dx
-                        val ty = centerTileY + dy
-                        val tileOriginX = (tx * tileSizePx - centerWorldX + centerX).roundToInt()
-                        val tileOriginY = (ty * tileSizePx - centerWorldY + centerY).roundToInt()
-                        val tileUrl = if (tomTomKey.isNotBlank() && !tomTomKey.startsWith("YOUR_")) {
-                            "https://api.tomtom.com/map/1/tile/basic/main/$zoomLevel/$tx/$ty.png?key=$tomTomKey"
-                        } else {
-                            "https://tile.openstreetmap.org/$zoomLevel/$tx/$ty.png"
+                val minTx = floor((centerWorldX - centerX) / tileSizePx).toInt()
+                val maxTx = floor((centerWorldX + (mapWidth - centerX)) / tileSizePx).toInt()
+                val minTy = floor((centerWorldY - centerY) / tileSizePx).toInt().coerceIn(0, worldScale - 1)
+                val maxTy = floor((centerWorldY + (mapHeight - centerY)) / tileSizePx).toInt().coerceIn(0, worldScale - 1)
+
+                for (tx in minTx..maxTx) {
+                    val wrappedTx = Math.floorMod(tx, worldScale)
+                    for (ty in minTy..maxTy) {
+                        val tileOriginX = (tx * tileSizePx.toDouble() - centerWorldX + centerX).roundToInt()
+                        val tileOriginY = (ty * tileSizePx.toDouble() - centerWorldY + centerY).roundToInt()
+                        val tileUrl = when {
+                            useTomTom ->
+                                "https://api.tomtom.com/map/1/tile/basic/main/$zoomLevel/$wrappedTx/$ty.png?key=$tomTomKey"
+                            useOsm ->
+                                "https://tile.openstreetmap.org/$zoomLevel/$wrappedTx/$ty.png"
+                            else ->
+                                "https://a.basemaps.cartocdn.com/rastertiles/voyager/$zoomLevel/$wrappedTx/$ty.png"
                         }
-                        val tileDp = with(density) { tileSizePx.toDp() }
-                        AsyncImage(
-                            model = tileUrl,
-                            contentDescription = null,
-                            contentScale = ContentScale.FillBounds,
-                            modifier = Modifier
-                                .offset { IntOffset(tileOriginX, tileOriginY) }
-                                .size(tileDp)
-                        )
+                        key(zoomLevel, wrappedTx, ty, useTomTom, useOsm) {
+                            AsyncImage(
+                                model = ImageRequest.Builder(context)
+                                    .data(tileUrl)
+                                    .crossfade(false)
+                                    .build(),
+                                contentDescription = null,
+                                contentScale = ContentScale.FillBounds,
+                                onError = {
+                                    if (useTomTom) {
+                                        tomTomTilesFailed = true
+                                    } else if (useOsm) {
+                                        osmTilesFailed = true
+                                    }
+                                },
+                                modifier = Modifier
+                                    .offset { IntOffset(tileOriginX, tileOriginY) }
+                                    .size(tileDp)
+                            )
+                        }
                     }
                 }
 
@@ -516,6 +589,16 @@ private fun InteractiveCityMapPane(
                         )
                     }
                 }
+
+                // Active city center anchor marker
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.tertiary,
+                    shadowElevation = 4.dp,
+                    modifier = Modifier
+                        .offset { IntOffset(centerX.roundToInt() - 14, centerY.roundToInt() - 14) }
+                        .size(16.dp)
+                ) {}
 
                 // Nearby POI pins
                 nearbyPlaces.forEach { place ->
@@ -563,7 +646,7 @@ private fun InteractiveCityMapPane(
                 }
             }
 
-            // Zoom controls + Provider badge
+            // Zoom & recenter controls + Provider badge
             Column(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -571,13 +654,26 @@ private fun InteractiveCityMapPane(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
-                    IconButton(onClick = { if (zoomLevel < 16) zoomLevel++ }) {
+                    IconButton(onClick = { if (zoomLevel < 17) zoomLevel++ }) {
                         Text("+", style = MaterialTheme.typography.titleLarge)
                     }
                 }
                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
                     IconButton(onClick = { if (zoomLevel > 10) zoomLevel-- }) {
                         Text("−", style = MaterialTheme.typography.titleLarge)
+                    }
+                }
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
+                    IconButton(
+                        onClick = {
+                            panX = 0f
+                            panY = 0f
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.MyLocation,
+                            contentDescription = "Recenter map on ${city.name}"
+                        )
                     }
                 }
             }
@@ -589,9 +685,13 @@ private fun InteractiveCityMapPane(
                     .align(Alignment.BottomStart)
                     .padding(10.dp)
             ) {
-                val mapSource = if (tomTomKey.isNotBlank()) "TomTom Maps" else "OpenStreetMap Fallback"
+                val mapSource = when {
+                    useTomTom -> "TomTom Maps"
+                    useOsm -> "OpenStreetMap"
+                    else -> "Carto Maps"
+                }
                 Text(
-                    text = "$mapSource • ${nearbyPlaces.size} ${selectedNearbyType.displayLabel}",
+                    text = "$mapSource • ${city.name} • ${nearbyPlaces.size} ${selectedNearbyType.displayLabel}",
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                 )
@@ -812,19 +912,12 @@ private fun launchExternalMapsNavigation(
     context.startActivity(Intent(Intent.ACTION_VIEW, webUri))
 }
 
-private fun lonToTileX(lon: Double, zoom: Int): Int =
-    floor((lon + 180.0) / 360.0 * (1 shl zoom)).toInt()
-
-private fun latToTileY(lat: Double, zoom: Int): Int {
-    val rad = Math.toRadians(lat)
-    return floor((1.0 - ln(tan(rad) + 1.0 / cos(rad)) / PI) / 2.0 * (1 shl zoom)).toInt()
-}
-
 private fun lonToWorldX(lon: Double, zoom: Int, tileSize: Int): Double =
     (lon + 180.0) / 360.0 * (1 shl zoom) * tileSize
 
 private fun latToWorldY(lat: Double, zoom: Int, tileSize: Int): Double {
-    val rad = Math.toRadians(lat)
+    val clampedLat = lat.coerceIn(-85.0511, 85.0511)
+    val rad = Math.toRadians(clampedLat)
     val mercN = asinh(tan(rad))
     return (1.0 - mercN / PI) / 2.0 * (1 shl zoom) * tileSize
 }
